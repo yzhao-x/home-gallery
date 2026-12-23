@@ -15,37 +15,38 @@ export async function sourcesApi(context) {
   /** @type {{index: string, dir: string, offline?: boolean, downloadable?: boolean}[]} */
   const sources = config.sources || []
 
-  const downloadableSources = sources
-    .filter(source => source.downloadable && !source.offline)
+  const listDownloadable = () => (config.sources || [])
+    .filter(source => source.downloadable && !source.offline && source.index)
     .map(({index, dir}) => {
-      const basename = path.basename(index)
-      const indexName = basename.replace(/\.[^.]+$/, '')
+      const indexName = path.basename(index).replace(/\.[^.]+$/, '')
       return {indexName, dir}
     })
 
+  const downloadableSources = listDownloadable()
   if (downloadableSources.length) {
     log.info(`Enable downloadable sources from indices: ${downloadableSources.map(s => s.indexName).join(', ')}`)
   }
 
-  const indexNameToDir = downloadableSources.reduce((result, {indexName, dir}) => {
-    result[indexName] = dir
-    return result
-  }, {})
-
   const sourcesRouter = express.Router()
   sourcesRouter.get('/', (_, res) => {
     res.json({
-      data: downloadableSources.map(({indexName}) => ({indexName, downloadable: true}))
+      data: listDownloadable().map(({indexName}) => ({indexName, downloadable: true}))
     })
   })
 
-  sourcesRouter.use('/', createStaticIndex(indexNameToDir))
+  sourcesRouter.use('/', createStaticIndex(() => {
+    return listDownloadable().reduce((result, {indexName, dir}) => {
+      result[indexName] = dir
+      return result
+    }, {})
+  }))
 
   router.use('/api/sources', sourcesRouter)
 }
 
-function createStaticIndex(indexNameToDir) {
+function createStaticIndex(getIndexNameToDir) {
   return (req, res) => {
+    const indexNameToDir = getIndexNameToDir()
     if (req.method != 'GET') {
       return sendError(res, 405, `Method is not allowed`)
     }

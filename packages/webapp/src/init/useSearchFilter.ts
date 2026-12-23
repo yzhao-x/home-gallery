@@ -6,23 +6,58 @@ import { stringifyEntry } from '@home-gallery/query'
 import { useSearchStore } from '../store/search-store'
 import { findAllEntriesByIdPrefix } from '../utils/findAllEntriesByIdPrefix'
 import { type Entry } from '../store/entry'
+import { useLibraryStore } from '../library/library-store'
+import { entriesForPerson } from '../library/person-entries'
+import { similarEntries } from '../library/visual'
+import { entriesMatchingQuery } from '../library/query-match'
 
 /**
  * Bind entry store and search store with plugin manager and its executeQuery()
  */
 export const useSearchFilter = () => {
   const allEntries = useEntryStore(state => state.allEntries)
+  const sourceEntries = useEntryStore(state => state.sourceEntries)
   const setEntries = useEntryStore(state => state.setEntries)
   const query = useSearchStore(state => state.query)
+  const people = useLibraryStore(state => state.people)
+  const faces = useLibraryStore(state => state.faces)
   const manager = usePluginManager()
   const log = useLogger('SearchFilter')
 
   useEffect(() => {
     const databaseApi = createDatabaseApi(allEntries)
+    const term = query.type === 'query' ? String(query.value || '').trim().toLowerCase() : ''
+    const named = term ? people.filter(person => person.name.toLowerCase().includes(term)) : []
+    const personEntries = named.flatMap(person => entriesForPerson(allEntries, faces, person.id))
+
+    if (query.type === 'query' && term) {
+      setEntries(entriesMatchingQuery(allEntries, String(query.value || ''), people, faces))
+      return
+    }
+
+    if (query.type === 'similar') {
+      const value = String(query.value || '')
+      const match = (entry: { id: string, shortId?: string, hiddenIds?: string[] }) =>
+        entry.id === value || entry.shortId === value || entry.id.startsWith(value) || (entry.hiddenIds || []).includes(value)
+      const seed = allEntries.find(match) || Object.values(sourceEntries).find(match)
+      setEntries(seed ? similarEntries(seed, allEntries) : [])
+      return
+    }
 
     run(databaseApi, query, manager, log)
-      .then(entries => setEntries(entries))
-  }, [allEntries, query])
+      .then(entries => {
+        const extra = term ? entriesMatchingQuery(allEntries, term, people, faces) : []
+        const merged = [...personEntries, ...entries, ...extra]
+        const seen = new Set<string>()
+        setEntries(merged.filter(entry => {
+          if (seen.has(entry.id)) {
+            return false
+          }
+          seen.add(entry.id)
+          return true
+        }))
+      })
+  }, [allEntries, sourceEntries, query, people, faces])
 
 }
 

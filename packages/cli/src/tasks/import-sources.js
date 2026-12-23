@@ -1,3 +1,5 @@
+import fs from 'fs/promises'
+import http from 'http'
 import path from 'path'
 import chokidar from 'chokidar'
 
@@ -156,7 +158,7 @@ export const importSources = async (sources, options) => {
 const batchProfiles = [
   {
     description: `Import files up to 20 MB`,
-    addLimits: '10,20,1.2,200',
+    addLimits: '500,2000,1.5,8000',
     maxFilesize: '20M'
   },
   {
@@ -170,9 +172,51 @@ const batchProfiles = [
   }
 ]
 
+const probeVisual = () => new Promise(resolve => {
+  const req = http.get('http://127.0.0.1:3001/health', { timeout: 800 }, res => {
+    let body = ''
+    res.on('data', chunk => { body += chunk })
+    res.on('end', () => {
+      try {
+        resolve(JSON.parse(body).visual === 'mobilenet-v2-050')
+      } catch {
+        resolve(false)
+      }
+    })
+  })
+  req.on('timeout', () => {
+    req.destroy()
+    resolve(false)
+  })
+  req.on('error', () => resolve(false))
+})
+
+const ensureVisualFeatures = async (sources, options) => {
+  const dir = path.dirname(options.config.database.file)
+  const marker = path.join(dir, 'visual.ready')
+  if (await fs.access(marker).then(() => true, () => false)) {
+    return
+  }
+  if (!await probeVisual()) {
+    throw new Error('本机视觉服务还没有准备好，相似特征先不计算')
+  }
+  const errorFile = path.join(options.config.storage.dir, 'visual.error')
+  await fs.rm(errorFile, { force: true })
+  log.info(`正在为已经入库的照片计算相似特征`)
+  await extract(sources, { ...options, journal: false })
+  if (await fs.access(errorFile).then(() => true, () => false)) {
+    const reason = await fs.readFile(errorFile, 'utf8').catch(() => '')
+    throw new Error(`相似特征没有算完：${reason}`)
+  }
+  await createDatabase(sources, { ...options, journal: false })
+  await fs.writeFile(marker, new Date().toISOString())
+  log.info(`相似特征已经写入索引`)
+}
+
 const batchImport = async (sources, options) => {
   const { initialImport } = options
   const t0 = Date.now()
+  await ensureVisualFeatures(sources, options)
   if (!initialImport) {
     await importSources(sources, options)
   } else {
@@ -268,8 +312,12 @@ export const watchSources = async (sources, options) => {
     const importErrorHandler = err => {
       isImporting = false
       log.error(err, `Failed to import: ${err}`);
-      log.info(`Stop watching files due error`)
-      return watcher.close().then(() => reject(err))
+      log.info(`Keep watching files after import error`)
+      setTimeout(() => {
+        if (!isImporting) {
+          runImport().catch(importErrorHandler)
+        }
+      }, 30 * 1000)
     }
 
     const onReady = () => {

@@ -66,6 +66,8 @@ export default defineConfig(() => {
         },
         workbox: {
           navigateFallbackDenylist: [/\/api\//, /\/files\//],
+          globIgnores: ['**/models/**'],
+          maximumFileSizeToCacheInBytes: 8 * 1024 * 1024
         }
       }),
       pwaConditionalPlugin({ disabled: false }),
@@ -81,7 +83,7 @@ export default defineConfig(() => {
       })
     ],
     resolve: {
-      extensions: ['.ts', '.tsx', '.json']
+      extensions: ['.mjs', '.js', '.ts', '.tsx', '.json']
     },
     server: {
       proxy

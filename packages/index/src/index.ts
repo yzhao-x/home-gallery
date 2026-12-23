@@ -28,11 +28,31 @@ function isLimitExeeded(filter: any): boolean {
   return typeof filter.limitExceeded == 'function' ? filter.limitExceeded() : false
 }
 
+const underSkippedDir = (filename: string, skippedDirs: string[]) => skippedDirs.some(dir => {
+  if (!dir) {
+    return true
+  }
+  return filename === dir || filename.startsWith(`${dir}/`)
+})
+
+function keepSkippedEntries(directory: string, previous: IIndexEntry[], scanned: IIndexEntry[], skippedDirs: string[]): IIndexEntry[] {
+  if (!skippedDirs.length) {
+    return scanned
+  }
+  const seen = new Set(scanned.map(entry => entry.filename))
+  const kept = previous.filter(entry => underSkippedDir(entry.filename, skippedDirs) && !seen.has(entry.filename))
+  if (kept.length) {
+    log.warn(`Kept ${kept.length} indexed files from unreadable directories in ${directory}`)
+  }
+  return scanned.concat(kept)
+}
+
 async function asyncCreateOrUpdate(directory: string, filename: string, options: IIndexOptions): Promise<[IIndex, IIndexEntry[], IIndexChanges, boolean]> {
   const now = new Date();
   const fileIndex = await readIndex(filename)
   const filter = await createFilter(fileIndex.data, options)
-  const fsEntries = await createIndex(directory, {...options, filter})
+  const scanned = await createIndex(directory, {...options, filter})
+  const fsEntries = keepSkippedEntries(directory, fileIndex.data, scanned.entries, scanned.skippedDirs)
 
   const [updatedEntries, changes] = await updateIndex(fileIndex.data, fsEntries, options.matcherFn)
   const limitExceeded = isLimitExeeded(filter)

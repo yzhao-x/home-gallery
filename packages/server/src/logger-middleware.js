@@ -20,7 +20,7 @@ export const loggerMiddleware = () => {
         return 'info'
       } else if (res.statusCode >= 500 || err) {
         return 'error'
-      } else if (res.req.originalUrl.startsWith('/files')) {
+      } else if (res.req.originalUrl.startsWith('/files') || res.req.originalUrl === '/' || res.req.originalUrl.startsWith('/assets/')) {
         return 'trace'
       }
       return 'debug' // default log level

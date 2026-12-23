@@ -1,6 +1,10 @@
+import os from 'os'
+
 import Logger from '@home-gallery/logger'
+import { parallel } from '@home-gallery/stream'
 
 import { toPlugin } from '../pluginUtils.js';
+import { conditionalAsyncTask } from '../../stream/task.js';
 
 const log = Logger('extractor.image.preview');
 
@@ -101,7 +105,7 @@ const getMaxImageSizeBy = exif => {
  * @param {number[]} previewSizes
  * @returns {import('stream').Transform}
  */
-function imagePreview(storage, createImagePreviews, previewSizes) {
+function imagePreview(storage, createImagePreviews, previewSizes, concurrent) {
   const defaultMaxSize = Math.max(...previewSizes)
 
   const test = entry => (entry.type === 'image' && isSupportedImage(entry)) || storage.hasFile(entry, rawPreviewSuffix)
@@ -135,10 +139,10 @@ function imagePreview(storage, createImagePreviews, previewSizes) {
       .finally(() => localEntry?.release())
   }
 
-  return {
-    test,
-    task
-  }
+  return parallel({
+    task: conditionalAsyncTask(test, task),
+    concurrent
+  })
 }
 
 /**
@@ -166,7 +170,13 @@ const imagePreviewPlugin = manager => ({
     context.createImagePreviews = createImagePreviews
     context.sizeToImagePreviewSuffix = sizeToImagePreviewSuffix
 
-    return imagePreview(storage, createImagePreviews, imagePreviewSizes)
+    const config = manager.getConfig()
+    const requested = +config?.extractor?.image?.previewConcurrent
+    const cores = os.cpus()?.length || 4
+    const concurrent = requested > 0 ? Math.min(requested, 16) : Math.max(2, Math.min(cores, 8))
+    log.info(`Resize previews with ${concurrent} images at a time`)
+
+    return imagePreview(storage, createImagePreviews, imagePreviewSizes, concurrent)
   },
 })
 

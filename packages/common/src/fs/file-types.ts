@@ -1,8 +1,8 @@
 export const fileTypes = {
-  image: 'ico,bmp,gif,png,jpg,jpeg,jpe,tif,tiff,thm,webp,avif'.split(','),
+  image: 'ico,bmp,gif,png,jpg,jpeg,jpe,jfif,tif,tiff,webp,avif'.split(','),
   binImage: 'psd,xcf'.split(','),
-  rawImage: 'arw,cr2,cr3,crw,dng,gpr,heic,heif,mrw,nef,nrw,orf,raf,rw2,sr2,srf,srw'.split(','),
-  video: 'avi,wmv,mov,mpg,mpeg,mp4,m4v,3gp,mjpeg,mts,flv,swf,webm,mkv'.split(','),
+  rawImage: 'arw,cr2,cr3,crw,dng,gpr,heic,heif,hif,mrw,nef,nrw,orf,raf,rw2,sr2,srf,srw,mos,kdc,dcr,3fr,ari,bay,cs1,fff,iiq,k25,mef,pef,raw,x3f,rwl,cap,erf'.split(','),
+  video: 'avi,wmv,mov,mpg,mpeg,mp4,m4v,3gp,mjpeg,mts,m2ts,m2t,vob,mod,flv,swf,webm,mkv'.split(','),
   sound: 'wav,mp3,ogg,flac,m4a,aac,wma'.split(','),
   gps: 'gpx,kmz'.split(','),
   text: 'txt,conf,md,yml,html,sh,json,ts,js,csv,xml,ini,svg,m3u'.split(','),
@@ -13,7 +13,7 @@ export const fileTypes = {
 }
 
 export function getFileTypeByExtension(filename) {
-  const match = filename.match(/\.(\w{2,4})$/);
+  const match = filename.match(/\.(\w{2,5})$/);
   if (!match) {
     return 'unknown';
   }

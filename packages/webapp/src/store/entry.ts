@@ -16,4 +16,12 @@ export type Entry = TDatabaseEntry & {
   textCache?: string | false
   similarityHash: string
   faces?: any[],
+  visual?: { phash: [number, number], vector?: string }
+  live?: { video?: string, frames?: string[] }
+  hiddenIds?: string[]
+  scenes?: string[]
+  ocr?: string
+  rotation?: number
+  description?: string
+  rating?: number
 }

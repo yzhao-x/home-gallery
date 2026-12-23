@@ -62,12 +62,13 @@ const errorResizer = async () => Promise.reject(new Error(`Image resizer could n
 
 const getSharpResize = async (factoryOptions) => {
   let {default: sharp} = await import('sharp')
+  // One libvips thread per image. Preview tasks already run several images at once.
+  sharp.concurrency(1)
 
   const jpgOptions = {
     quality: factoryOptions.quality,
-    progressive: true,
-    optimiseCoding: true,
-    mozjpeg: true // same as {trellisQuantisation: true, overshootDeringing: true, optimiseScans: true, quantisationTable: 3}
+    progressive: false,
+    mozjpeg: false
   }
 
   return (src, dst, size) => {

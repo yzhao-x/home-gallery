@@ -9,7 +9,9 @@
   ],
   "scripts": {
     "clean": "rimraf dist *.tsbuildinfo",
+    "predev": "node scripts/copy-mediapipe.mjs",
     "dev": "vite",
+    "prebuild": "node scripts/copy-mediapipe.mjs",
     "build": "vite build",
     "build:schema": "run-s schema:to-type schema:merge",
     "schema:to-type": "dev-cli schema to-type",
@@ -33,7 +35,13 @@
     "@home-gallery/logger": "file:../logger",
     "@home-gallery/plugin": "file:../plugin",
     "@home-gallery/query": "file:../query",
-    "@home-gallery/types": "file:../types"
+    "@home-gallery/types": "file:../types",
+    "@mediapipe/tasks-vision": "^0.10.21",
+    "@tensorflow-models/mobilenet": "2.1.0",
+    "@tensorflow/tfjs-backend-cpu": "3.21.0",
+    "@tensorflow/tfjs-backend-webgl": "3.21.0",
+    "@tensorflow/tfjs-converter": "3.21.0",
+    "@tensorflow/tfjs-core": "3.21.0"
   },
   "gallery": {
     "config": {

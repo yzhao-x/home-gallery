@@ -41,7 +41,8 @@ const getConfigEnv = options => {
   return !autoConfigFile && configFile ? {GALLERY_CONFIG: configFile} : {}
 }
 
-const shutdown = (server, processManager) => {
+const shutdown = (server, processManager, context) => {
+  context?.stopImport?.()
   // use closeAllConnections from node >= v18.2.0
   if (typeof server?.closeAllConnections == 'function') {
     server.closeIdleConnections()
@@ -105,14 +106,71 @@ export async function startServer(options) {
         if (watchSources) {
           args.push('--watch')
         }
-        const watcher = spawnCli(args, getConfigEnv(options))
-        context.processManager.addProcess(watcher, 15 * 1000)
+        const env = getConfigEnv(options)
+        let chain = Promise.resolve()
+        let stoppingImport = false
+        let manualRestart = false
+        let restartTimer = null
+        const watchImport = (child) => {
+          child.once('exit', (code, signal) => {
+            if (stoppingImport || manualRestart || context.importChild !== child) {
+              return
+            }
+            log.warn(`Import process exited with code ${code}${signal ? ` signal ${signal}` : ''}, restarting`)
+            restartTimer = setTimeout(() => {
+              restartTimer = null
+              if (!stoppingImport) {
+                startImport()
+              }
+            }, 5000)
+          })
+        }
+        const startImport = () => {
+          context.importChild = spawnCli(args, env)
+          context.processManager.addProcess(context.importChild, 15 * 1000)
+          watchImport(context.importChild)
+        }
+        context.restartImport = () => {
+          chain = chain.then(() => new Promise(resolve => {
+            const current = context.importChild
+            let started = false
+            const start = () => {
+              if (started) {
+                return
+              }
+              started = true
+              manualRestart = false
+              startImport()
+              resolve()
+            }
+            if (!current || current.exitCode != null) {
+              start()
+              return
+            }
+            manualRestart = true
+            const timer = setTimeout(start, 4000)
+            current.once('exit', () => {
+              clearTimeout(timer)
+              start()
+            })
+            current.kill('SIGINT')
+          }))
+          return chain
+        }
+        context.stopImport = () => {
+          stoppingImport = true
+          if (restartTimer) {
+            clearTimeout(restartTimer)
+            restartTimer = null
+          }
+        }
+        startImport()
       }
       if (openBrowser) {
         log.debug(`Open browser with url ${url}`)
         await open(url)
       }
-      return [server, () => shutdown(server, context.processManager)]
+      return [server, () => shutdown(server, context.processManager, context)]
     })
 
 }

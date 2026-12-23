@@ -1,3 +1,4 @@
+import fs from 'fs'
 import logger from '@home-gallery/logger'
 
 import { load } from './config/index.js'
@@ -21,12 +22,39 @@ export const loggerOptions = {
   'log-file-level': {
     type: 'string',
     choices: ['trace', 'debug', 'info', 'warn', 'error'],
-    default: 'debug',
+    default: 'info',
     describe: 'Log file level'
   }
 }
 
-const addFileLogger = async (file, level = 'debug') => new Promise(resolve => logger.addFile(file, level, resolve))
+const rotateLogFile = (file, maxBytes = 16 * 1024 * 1024, keep = 3) => {
+  try {
+    const stat = fs.statSync(file)
+    if (stat.size < maxBytes) {
+      return
+    }
+    const oldest = `${file}.${keep}`
+    if (fs.existsSync(oldest)) {
+      fs.unlinkSync(oldest)
+    }
+    for (let index = keep - 1; index >= 1; index--) {
+      const src = `${file}.${index}`
+      if (fs.existsSync(src)) {
+        fs.renameSync(src, `${file}.${index + 1}`)
+      }
+    }
+    fs.renameSync(file, `${file}.1`)
+  } catch (err) {
+    if (err.code !== 'ENOENT') {
+      console.error(`Could not rotate log file ${file}: ${err}`)
+    }
+  }
+}
+
+const addFileLogger = async (file, level = 'info') => {
+  rotateLogFile(file)
+  return new Promise(resolve => logger.addFile(file, level, resolve))
+}
 
 export const loggerMiddleware = async (argv) => {
   const logMessages = []
@@ -44,7 +72,7 @@ export const loggerMiddleware = async (argv) => {
   if (argv.logFile) {
     await addFileLogger(argv.logFile, argv.logFileLevel)
     enabledLoggers.push('file')
-    logMessages.push(`Add file logger in level ${argv.logFileLevel || 'debug'} and file ${argv.logFile} through cli args`)
+    logMessages.push(`Add file logger in level ${argv.logFileLevel || 'info'} and file ${argv.logFile} through cli args`)
   }
 
   if (!enabledLoggers.includes('json')) {

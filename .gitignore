@@ -15,3 +15,8 @@ gallery.config.yml
 latest-e2e
 *.tsbuildinfo
 brun.sh
+desktop/release
+desktop/runtime.json
+desktop/face-server/node_modules
+packages/webapp/public/models/mediapipe
+Home Gallery.app

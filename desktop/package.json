@@ -1,0 +1,38 @@
+{
+  "name": "home-gallery-desktop",
+  "version": "1.22.0",
+  "private": true,
+  "description": "macOS desktop shell for HomeGallery",
+  "main": "main.cjs",
+  "author": "HomeGallery",
+  "scripts": {
+    "prestart": "node scripts/write-runtime.cjs",
+    "start": "electron .",
+    "dist": "node scripts/write-runtime.cjs && electron-builder --mac dir"
+  },
+  "devDependencies": {
+    "electron": "^35.7.5",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "org.home-gallery.desktop",
+    "productName": "Home Gallery",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "runtime.json",
+      "package.json"
+    ],
+    "mac": {
+      "category": "public.app-category.photography",
+      "icon": "assets/icon.png",
+      "identity": null,
+      "target": [
+        "dir"
+      ]
+    }
+  }
+}

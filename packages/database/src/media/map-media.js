@@ -16,6 +16,7 @@ import { geoLocationMapper } from './geo.js';
 import { similarityMapper } from './similarity.js';
 import { objectMapper } from './objects.js';
 import { faceMapper } from './faces.js';
+import { visualMapper } from './visual.js';
 import { iptcMapper } from './iptc.js'
 
 const createMedia = (entry, orig = {}) => {
@@ -55,7 +56,8 @@ const databaseMappers = [
   geoLocationMapper,
   similarityMapper,
   objectMapper,
-  faceMapper
+  faceMapper,
+  visualMapper
 ]
 
 export default toPlugin(databaseMappers, 'baseMapper')

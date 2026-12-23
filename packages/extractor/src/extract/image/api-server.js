@@ -1,3 +1,5 @@
+import fs from 'fs/promises'
+import path from 'path'
 import request from 'request';
 
 import Logger from '@home-gallery/logger'
@@ -39,8 +41,11 @@ const simpleFetch = async (options) => {
 /**
  * @param {import('@home-gallery/types').TStorage} storage
  */
-const apiServerEntry = (storage, {name, apiServerUrl, apiPath, imagePreviewSuffixes, entrySuffix, concurrent, timeout}) => {
+const isUnavailable = err => err?.code === 'ECONNREFUSED' || err?.statusCode === 404 || /ECONNREFUSED/.test(err?.message || '')
+
+const apiServerEntry = (storage, {name, apiServerUrl, apiPath, imagePreviewSuffixes, entrySuffix, concurrent, timeout, fatalFile}) => {
   let currentErrors = 0;
+  let fatalNoted = false;
 
   const test = entry => {
     if (currentErrors > ERROR_THRESHOLD) {
@@ -73,19 +78,28 @@ const apiServerEntry = (storage, {name, apiServerUrl, apiPath, imagePreviewSuffi
   }
 
   const taskFacade = async (entry) => {
-    return task(entry)
-      .then(() => {
-        if (currentErrors > 0) {
-          currentErrors--
+    try {
+      await task(entry)
+      if (currentErrors > 0) {
+        currentErrors--
+      }
+    } catch (err) {
+      if (fatalFile && isUnavailable(err)) {
+        currentErrors = ERROR_THRESHOLD + 1
+        if (!fatalNoted) {
+          fatalNoted = true
+          await fs.mkdir(path.dirname(fatalFile), { recursive: true }).catch(() => {})
+          await fs.writeFile(fatalFile, err.message || String(err)).catch(writeErr => log.warn(writeErr, `Could not record ${name} failure`))
         }
-      })
-      .catch(err => {
-        log.warn(err, `Failed to fetch ${name} for ${entry}: ${err}`)
-        currentErrors++;
-        if (currentErrors > ERROR_THRESHOLD) {
-          log.warn(`Too many errors. Skip processing of ${name}`);
-        }
-      })
+        log.warn(err, `Stop ${name}: ${err}`)
+        return
+      }
+      log.warn(err, `Failed to fetch ${name} for ${entry}: ${err}`)
+      currentErrors++;
+      if (currentErrors > ERROR_THRESHOLD) {
+        log.warn(`Too many errors. Skip processing of ${name}`);
+      }
+    }
   }
 
   return parallel({task: conditionalAsyncTask(test, taskFacade), concurrent});
@@ -218,6 +232,39 @@ const faceDetectionPlugin = manager => ({
   },
 })
 
-const plugin = toPlugin([apiServerPlugin, similarDetectionPlugin, objectDetectionPlugin, faceDetectionPlugin], 'aiExtractor', ['imagePreviewExtractor'])
+/**
+ * @param {import('@home-gallery/types').TPluginManager} manager
+ * @returns {import('@home-gallery/types').TExtractor}
+ */
+const visualDetectionPlugin = manager => ({
+  name: 'visualDetection',
+  phase: 'file',
+  /**
+   * @param {import('@home-gallery/types').TStorage} storage
+   */
+  async create(storage) {
+    const config = manager.getConfig()
+    const context = manager.getContext()
+    const { imagePreviewSizes, sizeToImagePreviewSuffix } = context
+    if (isDisabled(config, 'visualDetection')) {
+      log.info(`Disable visual features`)
+      return noop()
+    }
+
+    const apiServer = config.extractor.apiServer
+    return apiServerEntry(storage, {
+      name: 'visual features',
+      apiServerUrl: apiServer.url,
+      apiPath: '/visual',
+      imagePreviewSuffixes: imagePreviewSizes.filter(apiServerPreviewSizeFilter).map(sizeToImagePreviewSuffix),
+      entrySuffix: 'visual.json',
+      concurrent: 2,
+      timeout: apiServer.timeout,
+      fatalFile: path.join(config.storage.dir, 'visual.error')
+    })
+  },
+})
+
+const plugin = toPlugin([apiServerPlugin, similarDetectionPlugin, objectDetectionPlugin, faceDetectionPlugin, visualDetectionPlugin], 'aiExtractor', ['imagePreviewExtractor'])
 
 export default plugin

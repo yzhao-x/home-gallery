@@ -9,8 +9,8 @@ const log = Logger('index.create');
 import { walkDir } from './walker.js';
 import { IIndexEntry, IIndexOptions, IWalkerFileHandler } from './types.js';
 
-/** @type {(dir: string, cb: IWalkerFileHandler) => Promise<IIndexEntry[]>} */
-const asyncWalkDir = promisify(walkDir)
+/** @type {(dir: string, mapper: Function, cb: IWalkerFileHandler) => Promise<string[]>} */
+const asyncWalkDir = promisify(walkDir) as (dir: string, mapper: (files: string[]) => string[], cb: IWalkerFileHandler) => Promise<string[]>
 
 const createFilesMapper = (excludeIfPresent) => {
   if (!excludeIfPresent) {
@@ -25,11 +25,14 @@ const createFilesMapper = (excludeIfPresent) => {
   }
 }
 
-export async function createIndex(dir: string, options: IIndexOptions): Promise<IIndexEntry[]> {
+export async function createIndex(dir: string, options: IIndexOptions): Promise<{ entries: IIndexEntry[], skippedDirs: string[] }> {
   const entries: IIndexEntry[] = [];
   const t0 = Date.now();
   return asyncWalkDir(dir, createFilesMapper(options.excludeIfPresent), (filename: string, stat: fs.Stats) => {
     const relativeFilename = path.relative(dir, filename);
+    if (stat.isFile() && /\.thm$/i.test(relativeFilename)) {
+      return false;
+    }
     if (options.filter && !options.filter(relativeFilename, stat)) {
       return false;
     }
@@ -47,9 +50,13 @@ export async function createIndex(dir: string, options: IIndexOptions): Promise<
     entries.push(entry);
     return true;
   })
-  .then(() => {
+  .then((skippedAbs = []) => {
+    const skippedDirs = skippedAbs.map(skipped => path.relative(dir, skipped)).filter((relative, index, all) => all.indexOf(relative) === index)
+    if (skippedDirs.length) {
+      log.warn(`Skipped ${skippedDirs.length} unreadable directories in ${dir}: ${skippedDirs.join(', ')}`)
+    }
     log.info(t0, `Read ${entries.length} files in ${dir}`);
-    return entries
+    return { entries, skippedDirs }
   })
   .catch(err => {
     log.error(err, `Could not read files in ${dir}: ${err}`);

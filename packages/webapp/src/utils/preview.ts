@@ -12,6 +12,14 @@ export const byPreviewSize = (a, b) => getPreviewSize(b) - getPreviewSize(a)
 
 const fallbackPreviewURL = createFallbackPreviewURL()
 
+export const previewUrlForEntry = (entry: { id?: string, hash?: string, previews?: string[] } | null | undefined, size: number, higher = false) => {
+  if (entry?.id?.startsWith('quark:')) {
+    const fid = entry.id.slice(6) || entry.hash || ''
+    return `/api/library/quark/thumb/${encodeURIComponent(fid)}`
+  }
+  return higher ? getHigherPreviewUrl(entry?.previews, size) : getLowerPreviewUrl(entry?.previews, size)
+}
+
 export const getLowerPreviewUrl = (previews, size) => {
   const preview = previews?.filter(preview => { const s = getPreviewSize(preview); return s > 0 && s <= size}).shift()
   if (!preview) {

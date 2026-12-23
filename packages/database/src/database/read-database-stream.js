@@ -8,10 +8,24 @@ import { through, toList, write } from '@home-gallery/stream'
 
 import Logger from '@home-gallery/logger'
 
-import { getMigrationsFor, getMigrationMapper, getDatabaseFileType } from './migrate.js'
+import { getMigrationsFor, getMigrationMapper, getDatabaseFileType, migrate } from './migrate.js'
 import { GalleryFileType } from '@home-gallery/common'
+import { isSqliteFile, readSqliteDatabase } from './sqlite.js'
 
 const log = Logger('database.readStream')
+
+const createSqliteReadableStream = async (filename) => {
+  const database = await migrate(readSqliteDatabase(filename))
+  const stream = Readable.from(database.data)
+  process.nextTick(() => {
+    stream.emit('header:migration', {
+      type: database.type,
+      created: database.created,
+      data: []
+    })
+  })
+  return stream
+}
 
 export const createReadableStream = async (filename) => {
   const exists = await access(filename).then(() => true, () => false)
@@ -19,6 +33,10 @@ export const createReadableStream = async (filename) => {
     const err = new Error(`Database ${filename} does not exists`)
     err.code = 'ENOENT'
     throw err
+  }
+
+  if (isSqliteFile(filename)) {
+    return createSqliteReadableStream(filename)
   }
 
   const [migration, onHeader] = createMigration()
@@ -49,6 +67,10 @@ export const createOrEmptyReadableStream = async (databaseFilename) => {
 }
 
 export const readDatabaseStreamed = async (filename) => {
+  if (isSqliteFile(filename)) {
+    return migrate(readSqliteDatabase(filename))
+  }
+
   const readable = await createReadableStream(filename)
 
   let database = {}

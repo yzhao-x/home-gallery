@@ -34,6 +34,6 @@ const getFaces = (entry, minScore) => {
 export const faceMapper = {
   name: 'faceMapper',
   mapEntry(entry, media) {
-    media.faces = getFaces(entry, 0.7)
+    media.faces = getFaces(entry, 0.6)
   }
 }

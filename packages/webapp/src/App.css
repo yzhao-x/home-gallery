@@ -55,3 +55,9 @@
   --color-danger-900: var(--color-red-900);
   --color-danger-950: var(--color-red-950);
 }
+
+body {
+  margin: 0;
+  background: #1c1c1c;
+  color: #e5e5e5;
+}

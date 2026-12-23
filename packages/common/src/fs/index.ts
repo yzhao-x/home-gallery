@@ -8,3 +8,4 @@ export { readJsonGzip } from './read-json-gzip.js';
 export { sha1Hex } from './sha1-hex.js';
 export { writeJsonGzip } from './write-json-gzip.js';
 export { writeSafe } from './write-safe.js';
+export { applySourcesList, readSourcesList, sourcesConfigDir, toListedSource, writeSourcesList } from './sources-list.js';

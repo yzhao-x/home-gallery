@@ -19,6 +19,7 @@ import { browserPlugins } from './browser-plugins.js';
 import Logger from '@home-gallery/logger';
 import { webappMiddleware } from './webapp-middleware.js';
 import { socialMetaTagsMiddleware } from './social-meta-tags-middleware.js';
+import { libraryApi } from './api/library/index.js';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url))
 const webappDir = path.join(__dirname, 'public')
@@ -27,6 +28,9 @@ const log = Logger('server.app')
 
 function shouldCompress (req, res) {
   if (req.headers['x-no-compression']) {
+    return false
+  }
+  if (req.path.includes('/api/library/quark/media/') || req.path.includes('/api/library/quark/thumb/')) {
     return false
   }
 
@@ -70,10 +74,11 @@ export async function createApp(context) {
 
   await browserPlugins(context)
 
-  router.use(bodyParser.json({limit: '1mb'}))
+  router.use(bodyParser.json({limit: '8mb'}))
 
   await eventsApi(context)
   await databaseApi(context)
+  await libraryApi(context)
   await treeApi(context)
   await sourcesApi(context)
   await versionApi(context)

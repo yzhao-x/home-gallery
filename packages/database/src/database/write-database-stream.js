@@ -1,33 +1,40 @@
-import { Transform } from 'stream'
-import { createGzip } from 'zlib'
+import { Writable } from 'stream'
 
-import { through, compose, createAtomicWriteStream } from '@home-gallery/stream'
+import { through } from '@home-gallery/stream'
 import Logger from '@home-gallery/logger'
 
 import { getDatabaseFileType } from './migrate.js'
+import { writeSqliteDatabase } from './sqlite.js'
 
 const log = Logger('database.writeStream')
 
 /**
  * @param {string} filename
  * @param {Date} [created]
- * @returns {Promise<Transform[]>}
+ * @returns {Promise<Writable>}
  */
 export const createWriteStream = async (filename, created = new Date()) => {
-  const fileStream = await createAtomicWriteStream(filename)
-  const databaseFileType = getDatabaseFileType()
-
-  return compose(
-    createStringifyEntry(databaseFileType, created),
-    createGzip(),
-    fileStream,
-    new Transform({
-      flush(cb) {
+  const entries = []
+  return new Writable({
+    objectMode: true,
+    write(entry, _enc, cb) {
+      entries.push(entry)
+      cb()
+    },
+    final(cb) {
+      try {
+        writeSqliteDatabase(filename, {
+          type: getDatabaseFileType().toString(),
+          created: created.toISOString(),
+          data: entries
+        })
         log.debug(`Database written to ${filename}`)
         cb()
+      } catch (err) {
+        cb(err)
       }
-    })
-  )
+    }
+  })
 }
 
 /**
@@ -43,7 +50,7 @@ export const createStringifyEntry = (databaseFileType, created = new Date()) => 
     data: []
   })
 
-  const stream = through(function(entry, enc, cb) {
+  return through(function(entry, enc, cb) {
     let data = ''
     if (isFirstEntry) {
       data += headerJson.substring(0, headerJson.length - 2)
@@ -58,6 +65,4 @@ export const createStringifyEntry = (databaseFileType, created = new Date()) => 
     const data = isFirstEntry ? headerJson : "]}"
     cb(null, data)
   })
-
-  return stream
 }

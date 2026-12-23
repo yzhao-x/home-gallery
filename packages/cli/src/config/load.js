@@ -2,6 +2,8 @@ import path from 'path'
 import process from 'process'
 import os from 'os'
 
+import { applySourcesList } from '@home-gallery/common'
+
 import { findConfig } from './find-config.js'
 import { readConfig } from './read.js'
 import { validateConfig } from './validate.js'
@@ -30,6 +32,9 @@ export const load = async (file, required = true, autoConfig = true) => {
   const configFile = file || foundConfig
   const config = await readConfig(configFile, env)
   await validateConfig(config)
+  if (config.database?.file || config.events?.file) {
+    await applySourcesList(config)
+  }
   return {
     configFile,
     config,

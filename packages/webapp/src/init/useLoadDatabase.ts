@@ -10,6 +10,7 @@ import { toNativeFactory } from '../utils/to-worker';
 import { useAppConfig } from '../config/useAppConfig';
 import { useOnEntries } from './useOnEntries';
 import { toAbsoluteUrl } from '../utils/toAbsoluteUrl';
+import { fetchCatalogMeta, readCatalogCache, writeCatalogCache } from '../library/catalog-cache';
 
 export const useLoadDatabase = () => {
   const removeEntries = useEntryStore(state => state.removeEntries);
@@ -59,8 +60,18 @@ export const useLoadDatabase = () => {
 
       async function run() {
         console.log(`Loading database from server`)
+        const meta = await fetchCatalogMeta()
+        const cached = await readCatalogCache(meta)
+        if (cached?.length) {
+          console.log(`Restored ${cached.length} entries from local catalog cache`)
+          onEntries(cached)
+          window.setTimeout(() => reapplyEvents(), 0)
+          return
+        }
         return fetchAll(chunkLimits, onEntries)
           .then(() => reapplyEvents())
+          .then(() => new Promise(resolve => window.setTimeout(resolve, 1600)))
+          .then(() => writeCatalogCache(useEntryStore.getState().allEntries, meta || { created: new Date().toISOString(), count: useEntryStore.getState().allEntries.length }))
           .catch(err => {
             console.log(`Failed to load database: ${err}`, err)
           })

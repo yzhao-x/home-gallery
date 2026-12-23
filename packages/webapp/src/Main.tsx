@@ -9,6 +9,7 @@ import { LastLocationProvider } from './utils/lastLocation/LastLocationProvider'
 import { AppRoutes } from "./AppRoutes";
 import { AppContextProvider } from "./AppContext";
 import LoadDatabaseAndEvents from "./init/LoadDatabaseAndEvents";
+import { TonfotosShell } from "./tonfotos/Shell";
 
 
 export const Main = () => {
@@ -23,7 +24,9 @@ export const Main = () => {
       <LastLocationProvider>
         <AppContextProvider>
           <LoadDatabaseAndEvents>
-            <AppRoutes />
+            <TonfotosShell>
+              <AppRoutes />
+            </TonfotosShell>
           </LoadDatabaseAndEvents>
         </AppContextProvider>
       </LastLocationProvider>
